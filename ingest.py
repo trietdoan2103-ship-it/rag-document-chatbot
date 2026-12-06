@@ -2,7 +2,7 @@ import os
 import sys
 import glob
 from dotenv import load_dotenv
-from langchain_community.document_loaders import PyPDFLoader
+from langchain_community.document_loaders import PyPDFLoader, Docx2txtLoader, TextLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_chroma import Chroma
@@ -17,23 +17,38 @@ load_dotenv()
 DATA_DIR = "./data"
 CHROMA_PATH = "./chroma_db"
 
+def load_document(file_path):
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == ".pdf":
+        docs = PyPDFLoader(file_path).load()
+        for doc in docs:
+            doc.metadata["page"] = doc.metadata.get("page", 0) + 1  # Trang bắt đầu từ 1
+    elif ext == ".docx":
+        docs = Docx2txtLoader(file_path).load()
+        for doc in docs:
+            doc.metadata["page"] = 1
+    else:  # .txt, .md
+        docs = TextLoader(file_path, encoding="utf-8").load()
+        for doc in docs:
+            doc.metadata["page"] = 1
+    for doc in docs:
+        doc.metadata["source"] = os.path.basename(file_path)
+    return docs
+
 def run_ingestion():
-    print("--- 1. Quét và đọc các file PDF ---")
-    pdf_files = glob.glob(os.path.join(DATA_DIR, "*.pdf"))
+    print("--- 1. Quét và đọc các file tài liệu (PDF, DOCX, TXT, MD) ---")
+    pdf_files = sorted(
+        p for ext in ("pdf", "docx", "txt", "md")
+        for p in glob.glob(os.path.join(DATA_DIR, f"*.{ext}"))
+    )
     if not pdf_files:
-        print("Không tìm thấy file PDF nào trong thư mục ./data!")
+        print("Không tìm thấy tài liệu nào trong thư mục ./data!")
         return
 
     all_docs = []
     for pdf_path in pdf_files:
         print(f"Đang đọc: {os.path.basename(pdf_path)}")
-        loader = PyPDFLoader(pdf_path)
-        docs = loader.load()
-        # Đảm bảo metadata chứa tên file chuẩn hóa và số trang
-        for doc in docs:
-            doc.metadata["source"] = os.path.basename(pdf_path)
-            doc.metadata["page"] = doc.metadata.get("page", 0) + 1  # Trang bắt đầu từ 1
-        all_docs.extend(docs)
+        all_docs.extend(load_document(pdf_path))
 
     print(f"\nTổng cộng đọc được {len(all_docs)} trang tài liệu.")
 

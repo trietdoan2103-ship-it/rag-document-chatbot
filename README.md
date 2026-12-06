@@ -1,47 +1,49 @@
 # 💬 RAG QA Document Chatbot
 
-An internal enterprise document Question & Answering assistant built on modern **RAG (Retrieval-Augmented Generation)** architecture using **LangChain (LCEL)**, **ChromaDB**, **Google Gemini LLM**, and **Streamlit**.
+An internal enterprise document Question & Answering assistant built on a production-ready **Hybrid RAG (Retrieval-Augmented Generation)** architecture using **LangChain (LCEL)**, **ChromaDB**, **BM25**, **Google Gemini**, and **Streamlit**.
 
 ---
 
 ## 📌 Project Overview
-The system enables users to ask natural language questions regarding internal organization documents (such as labor regulations, employee handbooks, leave policies, IT security, and travel expense guidelines). It retrieves the most relevant context and synthesizes precise, hallucination-resistant answers with exact document citations (file name and page number).
+The system enables users to upload, manage, and query multi-format internal documents (`.pdf`, `.docx`, `.txt`, `.md`) using natural language. By combining dense vector similarity with sparse keyword matching, LLM reranking, and conversational query rewriting, the assistant synthesizes accurate, hallucination-resistant answers with exact document citations and verifiable source excerpts.
 
 ---
 
 ## 🚀 Key Features
-- **Automated PDF Parsing & Indexing**: Reads PDF files, performs semantic chunking via `RecursiveCharacterTextSplitter`, and preserves metadata (`source`, `page`).
-- **Local Vector Search**: Stores embeddings in a local **ChromaDB** vector store powered by high-performance embedding models (`gemini-embedding-2` / `text-embedding-004`).
-- **LangChain Expression Language (LCEL)**: Modern, modular pipeline leveraging `RunnablePassthrough` and `RunnableParallel` for optimal streaming and document retrieval.
-- **Accurate Document Citations**: Cites exclusively the source document and page number utilized to construct the answer, avoiding citation clutter.
-- **Interactive UI**: Built with Streamlit, featuring an interactive chat interface and a sidebar displaying active indexed documents.
+- **Hybrid Search (BM25 + Dense Vector RRF) & LLM Reranking**: Combines keyword-based retrieval (`BM25Retriever`) and semantic vector search (`ChromaDB`) via **Reciprocal Rank Fusion (RRF)**, followed by Gemini-powered relevance reranking and balanced multi-document retrieval for cross-file synthesis.
+- **Conversational Memory (History-Aware Retrieval)**: Automatically contextualizes follow-up questions into standalone queries using chat history before retrieval.
+- **In-App Document Lifecycle Management**: Upload (`.pdf`, `.docx`, `.txt`, `.md`) and delete documents directly from the Streamlit sidebar with real-time synchronized updates across local storage (`./data/`), ChromaDB, and the BM25 index.
+- **Document Scope & Top-k Controls**: Filter search scope across specific files (`multiselect`) and dynamically adjust retrieval depth (`Top-k` slider) directly in the UI.
+- **Real-Time Streaming & Source Verification**: Streams responses token-by-token via `st.write_stream`, cites exact filenames and page numbers, and provides a filtered **Source Context Expander** displaying the exact retrieved chunks.
+- **Productivity Utilities**: Auto-generated **Suggested Questions** based on active documents, one-click **Clear Chat**, and **Export Chat History** to clean Markdown (`.md`).
 
 ---
 
 ## 🛠️ Tech Stack
-- **Language**: Python 3.10+
-- **LLM**: Google Gemini (`gemini-3.5-flash` / `gemini-1.5-pro`)
-- **Embeddings**: `gemini-embedding-2` / `text-embedding-004`
+- **Language**: Python 3.10+ (tested on Python 3.14)
+- **LLM & Reranker**: Google Gemini (`gemini-3.5-flash`)
+- **Embeddings**: Google Gemini Embeddings (`gemini-embedding-2`)
 - **Orchestration**: LangChain (LCEL)
-- **Vector Database**: ChromaDB
+- **Retrieval & Vector Store**: ChromaDB (local persistent storage) + `rank_bm25` (RRF Hybrid Fusion)
 - **User Interface**: Streamlit
-- **PDF Generation & Loading**: ReportLab, PyPDF
+- **Document Loaders**: `pypdf`, `docx2txt`, `TextLoader`, `ReportLab` (sample generator)
 
 ---
 
 ## 📂 Project Structure
 ```text
 new_chatbot_rag/
-├── data/                   # Source directory for internal PDF documents
+├── data/                   # Source directory for documents (.pdf, .docx, .txt, .md)
 ├── chroma_db/              # Local persistent Chroma vector store (auto-generated)
 ├── .env                    # Environment variables (GOOGLE_API_KEY)
-├── .gitignore              # Excludes secrets, cache, and vector store files
+├── .gitignore              # Excludes secrets, cache, and local vector store files
 ├── requirements.txt        # Python dependency specifications
-├── generate_samples.py     # Script to generate sample standard company policies
-├── ingest.py               # Document loader, text chunking, and embedding pipeline
-├── app.py                  # Streamlit web application with RAG retrieval chain
+├── generate_samples.py     # Script to generate sample internal company policies
+├── ingest.py               # Offline batch document loader, chunking, and indexing script
+├── app.py                  # Full-featured Streamlit web application
 ├── SPEC.md                 # System architecture and engineering specification
 └── README.md               # Project documentation and user guide
+
 
 ##⚙️ Installation & Quick Start
 1. Clone the Repository
@@ -77,17 +79,14 @@ streamlit run app.py
 The application will automatically open in your browser at: http://localhost:8501.
 
 ##📖 User Guide
-How to Use the Application
-Verify Loaded Documents: Check the left sidebar under "Dữ liệu tài liệu" to ensure all target PDF files in ./data/ are recognized.
+1. Upload Documents: Drag and drop .pdf, .docx, .txt, or .md files into the "Tải lên tài liệu mới" uploader on the left sidebar and click "Xử lý & Cập nhật dữ liệu" to index them immediately.
 
-Submit a Query: Type your question into the chat input bar at the bottom of the screen and press Enter.
+2. Manage & Filter Scope:
 
-Review Answers & Source Citations: The assistant will stream or display the answer derived strictly from the contextual chunks, followed by a citation block (e.g., [Nguồn: Quy_dinh_nghi_phep_va_phuc_loi.pdf - Trang 1]).
+Click the trash icon (🗑️) next to any file in "Các tài liệu hiện có" to remove it from both storage and the vector/BM25 indexes.
 
-Adding New Documents:
+Use "🎯 Phạm vi tài liệu tìm kiếm" to restrict queries to specific files, and adjust "🔢 Số đoạn trích xuất tối đa (Top-k)" for broader multi-document summaries.
 
-Place your new .pdf files into the ./data/ directory.
+3. Ask Questions & Follow-Ups: Click one of the auto-generated Suggested Questions or type your query into the chat bar. Follow-up questions automatically inherit context from prior turns.
 
-Run python ingest.py in your terminal to re-index the database.
-
-Refresh the Streamlit page (F5 or Rerun).
+4. Verify Citations & Export: Expand "🔍 Xem trích đoạn văn bản gốc" beneath any response to inspect the exact source passages, or download the session transcript via "📥 Xuất lịch sử chat (.md)" in the sidebar.
